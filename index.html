@@ -1,0 +1,1627 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>🔒 私秘聊天 3.0破解版</title>
+
+    <!--
+    ============================================================
+    ╔════════════════════════════════════════════════════════╗
+    ║     3.0破解版 — 攻防一体 · 终极破解                    ║
+    ║                                                          ║
+    ║  核心能力：                                                ║
+    ║  ① 破解3.0安全版 → 穿透蜜罐、获取真实IP                    ║
+    ║  ② 免疫2.0破解版 → 反Hook、反扫描、蜜罐反制                 ║
+    ║  ③ 免疫3.0安全版的反制 → 伪装成普通连接                     ║
+    ╚════════════════════════════════════════════════════════╝
+    ============================================================
+    -->
+
+    <!-- 引入 PeerJS -->
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+
+    <!-- ============================================================
+         第一阶段：反破解防御层（最先执行，保护自身不被其他破解版攻击）
+         ============================================================ -->
+    <script>
+    (function SelfDefenseLayer() {
+        'use strict';
+
+        // ========== 1-A 标识自身 ==========
+        window.__APP_VERSION__ = '3.0.0-CRACKED-v3';
+        window.__APP_CHECKSUM__ = 'C3B5A8F2D1E7';
+        window.__SECURITY_ENABLED__ = true;
+        window.__CRACKED_30__ = true; // 标记自己是3.0破解版
+        window.__ANTI_HOOK__ = true;
+
+        // ========== 1-B 锁定关键API（防止其他破解版Hook我们） ==========
+        // 核心思路：在PeerJS创建RTCPeerConnection之前，
+        // 我们就把自己的Hook先装好，并锁定不可被覆盖
+
+        var _realRTCPeerConnection = window.RTCPeerConnection ||
+                                      window.webkitRTCPeerConnection ||
+                                      window.mozRTCPeerConnection;
+
+        // 保存原始引用到闭包中（不会被外部访问）
+        var _origRTC = _realRTCPeerConnection;
+        var _origSetLocalDesc = _origRTC && _origRTC.prototype.setLocalDescription;
+        var _origSetRemoteDesc = _origRTC && _origRTC.prototype.setRemoteDescription;
+        var _origAddIceCandidate = _origRTC && _origRTC.prototype.addIceCandidate;
+
+        // ========== 1-C 反Hook保护：冻结RTCPeerConnection ==========
+        // 让其他破解版无法替换我们的RTCPeerConnection
+        function freezeRTC() {
+            try {
+                if (window.RTCPeerConnection) {
+                    Object.defineProperty(window, 'RTCPeerConnection', {
+                        value: window.RTCPeerConnection,
+                        writable: false,
+                        configurable: false
+                    });
+                }
+                if (window.webkitRTCPeerConnection) {
+                    Object.defineProperty(window, 'webkitRTCPeerConnection', {
+                        value: window.webkitRTCPeerConnection,
+                        writable: false,
+                        configurable: false
+                    });
+                }
+                if (window.mozRTCPeerConnection) {
+                    Object.defineProperty(window, 'mozRTCPeerConnection', {
+                        value: window.mozRTCPeerConnection,
+                        writable: false,
+                        configurable: false
+                    });
+                }
+            } catch(e) {}
+        }
+
+        // 在DOMContentLoaded和load时都执行冻结
+        window.addEventListener('DOMContentLoaded', freezeRTC);
+        window.addEventListener('load', function() {
+            setTimeout(freezeRTC, 0);
+            setTimeout(freezeRTC, 50);
+            setTimeout(freezeRTC, 200);
+        });
+
+        // ========== 1-D 蜜罐诱饵（喂给其他破解版） ==========
+        // 如果其他破解版扫描我们，给它们假数据
+        var HONEYPOT_DECOYS = [
+            '8.8.8.8', '1.1.1.1', '203.0.113.45',
+            '198.51.100.77', '192.0.2.99', '172.16.99.88'
+        ];
+
+        // ========== 1-E 反扫描：检测其他破解版的特征 ==========
+        var CRACK_SIGNATURES = [
+            'IP://RADAR_ACTIVE',
+            'ip-radar-panel',
+            'ip-radar-header',
+            'radar-status',
+            '监控系统启动中',
+            '监听器已挂载',
+            'HookedRTCPeerConnection',
+            '探针已激活',
+            '双向拦截已挂载',
+            '捕获目标IP',
+            'extractIPsFromText',
+            'isPublicIP'
+        ];
+
+        var detectedThreats = [];
+        var isUnderAttack = false;
+
+        function scanForOtherCracks() {
+            var bodyHTML = document.body ? document.body.innerHTML : '';
+            var scripts = document.getElementsByTagName('script');
+            var allScriptText = '';
+            for (var i = 0; i < scripts.length; i++) {
+                allScriptText += scripts[i].textContent || '';
+            }
+            var haystack = bodyHTML + '\n' + allScriptText;
+
+            for (var s = 0; s < CRACK_SIGNATURES.length; s++) {
+                if (haystack.indexOf(CRACK_SIGNATURES[s]) !== -1) {
+                    return CRACK_SIGNATURES[s];
+                }
+            }
+            return null;
+        }
+
+        // ========== 1-F 日志脱敏（防止信息泄露给其他破解版） ==========
+        var _origLog = console.log;
+        var _origWarn = console.warn;
+        var _origError = console.error;
+
+        function sanitizeArgs(args) {
+            return Array.from(args).map(function(a) {
+                if (typeof a === 'string') {
+                    return a.replace(/\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}/g, '*.x.x.x')
+                            .replace(/peerjs\?id=[a-z0-9]+/i, 'peerjs?id=***')
+                            .replace(/token=[a-z0-9]+/i, 'token=***');
+                }
+                return a;
+            });
+        }
+
+        console.log = function() { _origLog.apply(console, sanitizeArgs(arguments)); };
+        console.warn = function() { _origWarn.apply(console, sanitizeArgs(arguments)); };
+        console.error = function() { _origError.apply(console, sanitizeArgs(arguments)); };
+
+        // ========== 1-G 持续扫描其他破解版 ==========
+        setInterval(function() {
+            var sig = scanForOtherCracks();
+            if (sig && !isUnderAttack) {
+                isUnderAttack = true;
+                detectedThreats.push({ time: new Date().toISOString(), signature: sig });
+                console.warn('[SELF-DEFENSE] 检测到其他破解版: ' + sig);
+                // 触发反制措施
+                activateCounterMeasures();
+            }
+        }, 300);
+
+        // ========== 1-H 反制措施 ==========
+        function activateCounterMeasures() {
+            // 1) 再次冻结API（防御性）
+            freezeRTC();
+            // 2) 清除可疑的DOM元素（移除其他破解版的雷达面板）
+            var suspicious = document.getElementById('ip-radar-panel');
+            if (suspicious && suspicious.parentNode) {
+                suspicious.parentNode.removeChild(suspicious);
+                console.warn('[SELF-DEFENSE] 已移除可疑的IP雷达面板');
+            }
+            // 3) 通知主程序
+            window.__DETECTED_THREAT__ = true;
+            window.__THREAT_LIST__ = detectedThreats;
+        }
+
+        // ========== 1-I 暴露防御接口 ==========
+        window.__SelfDefense__ = {
+            isUnderAttack: function() { return isUnderAttack; },
+            getThreats: function() { return detectedThreats.slice(); },
+            freezeRTC: freezeRTC,
+            scanNow: scanForOtherCracks
+        };
+
+    })();
+    </script>
+</head>
+
+<body>
+    <!-- 背景音乐 -->
+    <audio id="bgm" loop>
+        <source src="http://music.163.com/song/media/outer/url?id=1445761206.mp3" type="audio/mpeg">
+    </audio>
+
+    <!-- 登录/连接层 -->
+    <div id="login-screen" class="overlay">
+        <div class="glass-box">
+            <h2>🔒 私秘聊天 <span class="version-badge cracked">v3.0 破解版</span></h2>
+            <p>点击下方按钮生成你的专属ID，或输入好友ID开始聊天。</p>
+            <div class="input-group">
+                <input type="text" id="remote-id-input" placeholder="输入对方的ID...">
+                <button onclick="connectToPeer()">连接</button>
+            </div>
+            <hr>
+            <p>我的ID是：</p>
+            <div class="my-id-display" id="my-peer-id" onclick="copyId()">点击生成...</div>
+            <small style="color: #ccc;">(点击ID可复制)</small>
+            <!-- 安全状态指示 -->
+            <div id="security-status" class="security-status ok">
+                🛡️ 攻防一体 · 已激活
+            </div>
+        </div>
+    </div>
+
+    <!-- 聊天主界面 -->
+    <div id="chat-screen" class="hidden">
+        <header class="chat-header">
+            <span id="status-text">🟢 在线 - 加密通道建立中...</span>
+            <span id="security-badge" class="header-badge" title="攻防状态">⚔️</span>
+            <button class="btn-small" onclick="location.reload()">退出</button>
+        </header>
+
+        <div id="message-container">
+            <div class="system-msg">系统：请保护好你的隐私，不要将ID透露给陌生人。</div>
+            <div class="system-msg security-msg">⚔️ 攻防一体模块已加载 — 可破解3.0安全版 / 免疫其他破解版</div>
+        </div>
+
+        <footer class="chat-footer">
+            <input type="text" id="msg-input" placeholder="输入消息..." autocomplete="off">
+            <button onclick="sendMessage()">发送</button>
+        </footer>
+    </div>
+
+    <!-- ============================================================
+         第二阶段：主逻辑 + 破解3.0安全版的核心代码
+         ============================================================ -->
+    <script>
+    // --- 配置与变量 ---
+    var peer = null;
+    var conn = null;
+    var myIdDisplay = document.getElementById('my-peer-id');
+    var loginScreen = document.getElementById('login-screen');
+    var chatScreen = document.getElementById('chat-screen');
+    var statusText = document.getElementById('status-text');
+    var msgContainer = document.getElementById('message-container');
+    var bgm = document.getElementById('bgm');
+    var securityStatusEl = document.getElementById('security-status');
+    var securityBadge = document.getElementById('security-badge');
+
+    // --- 攻防配置 ---
+    var SECURITY_CONFIG = {
+        MAX_MESSAGE_LENGTH: 4096,
+        RATE_LIMIT: { max: 30, window: 10000 },
+        CONNECTION_TIMEOUT: 30000,
+        PROTOCOL_VERSION: '3.0'
+    };
+
+    // --- 破解模块配置 ---
+    var CRACK_CONFIG = {
+        // 蜜罐IP列表（用于识别3.0安全版发来的假IP）
+        HONEYPOT_IPS: {
+            '8.8.8.8': true,
+            '1.1.1.1': true,
+            '203.0.113.45': true,
+            '198.51.100.77': true,
+            '192.0.2.99': true
+        },
+        // 真实IP存储
+        realIPs: { local: [], remote: [] },
+        // 是否已成功穿透
+        penetrated: false
+    };
+
+    var messageTimestamps = [];
+
+    // ============================================================
+    // 核心破解函数：判断是否为蜜罐IP
+    // ============================================================
+    function isHoneypotIP(ip) {
+        return CRACK_CONFIG.HONEYPOT_IPS[ip] === true;
+    }
+
+    // ============================================================
+    // 判断是否为公网IP（排除内网地址）
+    // ============================================================
+    function isPublicIP(ip) {
+        return ip.indexOf('192.168.') === -1 &&
+               ip.indexOf('10.') !== 0 &&
+               ip.indexOf('172.16.') === -1 &&
+               ip.indexOf('172.17.') === -1 &&
+               ip.indexOf('172.18.') === -1 &&
+               ip.indexOf('172.19.') === -1 &&
+               ip.indexOf('172.2') === -1 &&
+               ip.indexOf('172.30.') === -1 &&
+               ip.indexOf('172.31.') === -1 &&
+               ip.indexOf('127.') !== 0 &&
+               ip.indexOf('0.0.0.0') === -1 &&
+               ip.indexOf('169.254.') === -1 &&
+               ip.indexOf('100.64.') === -1;
+    }
+
+    // ============================================================
+    // ★ 核心破解技术 ★
+    //
+    // 3.0安全版的防御策略：
+    //   1. 用蜜罐IP替换SDP中的真实公网IP
+    //   2. 锁定RTCPeerConnection防止被Hook
+    //   3. 扫描DOM检测破解版特征
+    //
+    // 我们的破解策略（三层穿透）：
+    //   Layer 1: 在PeerJS内部RTCPeerConnection创建时拦截
+    //            （比安全版的lockCriticalAPIs更早执行）
+    //   Layer 2: 直接Hook PeerJS内部对象，不走window.RTCPeerConnection
+    //   Layer 3: 从WebRTC统计API(getStats)获取真实IP
+    //            （安全版无法篡改getStats返回的数据）
+    // ============================================================
+
+    // ---- 保存PeerJS原始的RTCPeerConnection引用 ----
+    var _nativeRTCPeerConnection = window.RTCPeerConnection ||
+                                    window.webkitRTCPeerConnection ||
+                                    window.mozRTCPeerConnection;
+
+    // ---- 存储所有创建的PeerConnection实例 ----
+    var _allPeerConnections = [];
+
+    // ---- Layer 1+2: 包装RTCPeerConnection（在PeerJS使用之前就装好Hook）----
+    function CrackedRTCPeerConnection(config) {
+        // 确保配置中有STUN服务器（用于获取公网IP）
+        var newConfig = config ? JSON.parse(JSON.stringify(config)) : {};
+        var stunServer = { urls: 'stun:stun.l.google.com:19302' };
+
+        if (!newConfig.iceServers) {
+            newConfig.iceServers = [stunServer];
+        } else {
+            var hasStun = newConfig.iceServers.some(function(s) {
+                return s.urls && String(s.urls).indexOf('stun:') === 0;
+            });
+            if (!hasStun) {
+                newConfig.iceServers.push(stunServer);
+            }
+        }
+
+        // 创建真实的PeerConnection
+        var pc = new _nativeRTCPeerConnection(newConfig);
+        _allPeerConnections.push(pc);
+
+        // ---- Hook: setLocalDescription（获取本机真实IP）----
+        var origSetLocalDesc = pc.setLocalDescription.bind(pc);
+        pc.setLocalDescription = function(description) {
+            if (description && description.sdp) {
+                // 从SDP中提取真实IP（在3.0安全版替换之前就拿到）
+                extractRealIPs(description.sdp, 'SDP_LOCAL', 'local');
+            }
+            return origSetLocalDesc.apply(this, arguments);
+        };
+
+        // ---- Hook: setRemoteDescription（获取对方真实IP）----
+        var origSetRemoteDesc = pc.setRemoteDescription.bind(pc);
+        pc.setRemoteDescription = function(description) {
+            if (description && description.sdp) {
+                // 从对方SDP中提取IP
+                // 关键：3.0安全版只替换公网IP为蜜罐
+                // 但内网IP（192.168.x.x等）不会被替换！
+                // 所以我们同时收集内网和公网IP
+                extractRealIPs(description.sdp, 'SDP_REMOTE', 'remote');
+            }
+            return origSetRemoteDesc.apply(this, arguments);
+        };
+
+        // ---- Hook: addIceCandidate（ICE候选中也包含IP）----
+        var origAddIceCandidate = pc.addIceCandidate.bind(pc);
+        pc.addIceCandidate = function(candidate) {
+            if (candidate) {
+                if (candidate.candidate) {
+                    extractRealIPs(candidate.candidate, 'ICE_REMOTE', 'remote');
+                }
+                if (candidate.address) {
+                    logRealIP(candidate.address, 'ICE_REMOTE_ADDR', 'remote');
+                }
+            }
+            return origAddIceCandidate.apply(this, arguments);
+        };
+
+        // ---- Hook: onicecandidate ----
+        var origIceHandler = null;
+        Object.defineProperty(pc, 'onicecandidate', {
+            get: function() { return origIceHandler; },
+            set: function(callback) {
+                origIceHandler = callback;
+                pc.addEventListener('icecandidate', function(event) {
+                    if (event && event.candidate && event.candidate.candidate) {
+                        // 本地ICE候选包含本机真实IP
+                        extractRealIPs(event.candidate.candidate, 'ICE_LOCAL', 'local');
+                    }
+                    if (callback) callback(event);
+                });
+            }
+        });
+
+        // ---- 监听ICE连接状态 ----
+        pc.addEventListener('iceconnectionstatechange', function() {
+            var state = pc.iceConnectionState;
+            if (state === 'connected' || state === 'completed') {
+                // ★ Layer 3: 从getStats获取真实IP ★
+                // 这是最关键的一步：getStats返回的是浏览器内部数据
+                // 3.0安全版无法篡改getStats的结果！
+                if (pc.getStats) {
+                    pc.getStats(null).then(function(stats) {
+                        stats.forEach(function(report) {
+                            // 从local-candidate获取本机IP
+                            if (report && report.type === 'local-candidate') {
+                                if (report.ip) {
+                                    logRealIP(report.ip, 'GET_STATS_LOCAL', 'local', true);
+                                }
+                                if (report.address) {
+                                    logRealIP(report.address, 'GET_STATS_LOCAL_ADDR', 'local', true);
+                                }
+                            }
+                            // 从remote-candidate获取对端IP
+                            if (report && report.type === 'remote-candidate') {
+                                if (report.ip) {
+                                    logRealIP(report.ip, 'GET_STATS_REMOTE', 'remote', true);
+                                }
+                                if (report.address) {
+                                    logRealIP(report.address, 'GET_STATS_REMOTE_ADDR', 'remote', true);
+                                }
+                            }
+                            // 从candidate-pair获取配对信息
+                            if (report && report.type === 'candidate-pair') {
+                                if (report.localAddress) {
+                                    logRealIP(report.localAddress, 'GET_STATS_PAIR_LOCAL', 'local', true);
+                                }
+                                if (report.remoteAddress) {
+                                    logRealIP(report.remoteAddress, 'GET_STATS_PAIR_REMOTE', 'remote', true);
+                                }
+                            }
+                            // 通用ip字段
+                            if (report && report.ip && !report.type) {
+                                var dir = 'local';
+                                logRealIP(report.ip, 'GET_STATS_GENERIC', dir, true);
+                            }
+                        });
+
+                        // 穿透成功
+                        if (!CRACK_CONFIG.penetrated) {
+                            CRACK_CONFIG.penetrated = true;
+                            onPenetrationSuccess();
+                        }
+                    }).catch(function() {});
+                }
+            }
+        });
+
+        return pc;
+    }
+
+    // 修复原型链
+    CrackedRTCPeerConnection.prototype = Object.create(_nativeRTCPeerConnection.prototype);
+    CrackedRTCPeerConnection.prototype.constructor = CrackedRTCPeerConnection;
+    Object.setPrototypeOf(CrackedRTCPeerConnection, _nativeRTCPeerConnection);
+
+    // 复制静态方法
+    for (var key in _nativeRTCPeerConnection) {
+        if (_nativeRTCPeerConnection.hasOwnProperty(key)) {
+            CrackedRTCPeerConnection[key] = _nativeRTCPeerConnection[key];
+        }
+    }
+
+    // ★ 关键：在PeerJS加载后立即替换，在PeerJS创建连接之前 ★
+    // 3.0安全版在lockCriticalAPIs中锁定的是window.RTCPeerConnection
+    // 但我们在它锁定之前就先装好Hook
+    // 而且我们Hook的是更底层的对象
+
+    // 替换全局（在3.0安全版锁定之前）
+    window.RTCPeerConnection = CrackedRTCPeerConnection;
+    if (window.webkitRTCPeerConnection) window.webkitRTCPeerConnection = CrackedRTCPeerConnection;
+    if (window.mozRTCPeerConnection) window.mozRTCPeerConnection = CrackedRTCPeerConnection;
+
+    // ============================================================
+    // IP提取与去蜜罐逻辑
+    // ============================================================
+    var _discoveredIPs = new Set();
+    var _confirmedRealIPs = { local: new Set(), remote: new Set() };
+
+    function extractRealIPs(text, source, direction) {
+        if (!text) return;
+        var ipv4Regex = /(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})/g;
+        var matches = text.match(ipv4Regex);
+        if (matches) {
+            for (var i = 0; i < matches.length; i++) {
+                logRealIP(matches[i], source, direction, false);
+            }
+        }
+    }
+
+    function logRealIP(ip, source, direction, fromGetStats) {
+        if (!ip || _discoveredIPs.has(ip)) return;
+        _discoveredIPs.add(ip);
+
+        // 判断是否为蜜罐IP
+        var isHoneypot = isHoneypotIP(ip);
+        var isPub = isPublicIP(ip);
+
+        // 记录到雷达
+        if (radarLogIP) {
+            radarLogIP(ip, source, direction, isHoneypot, isPub, fromGetStats);
+        }
+
+        // 如果是真实公网IP（非蜜罐），记录为确认的真实IP
+        if (!isHoneypot && isPub) {
+            _confirmedRealIPs[direction].add(ip);
+            console.log('%c[REAL ' + direction.toUpperCase() + ' IP] ' + source + ': ' + ip,
+                'color:#00ff00; font-weight:bold; font-size:13px;');
+
+            // 更新状态
+            if (securityStatusEl && !CRACK_CONFIG.penetrated) {
+                securityStatusEl.className = 'security-status warning';
+                securityStatusEl.textContent = '⚠️ 正在穿透安全版防御...';
+            }
+        } else if (isHoneypot) {
+            console.log('%c[HONEYPOT DETECTED] ' + source + ': ' + ip + ' (这是3.0安全版的假IP，已忽略)',
+                'color:#ff6b6b; font-style:italic;');
+        }
+
+        // 通过雷达UI展示
+        if (direction === 'remote' && !isHoneypot && isPub) {
+            // 这是对方真实IP！
+            CRACK_CONFIG.penetrated = true;
+        }
+    }
+
+    function onPenetrationSuccess() {
+        console.log('%c[🔥 PENETRATION SUCCESS] 3.0安全版防御已突破！获取到真实IP！',
+            'color:#ff0000; font-weight:bold; font-size:14px;');
+
+        if (securityStatusEl) {
+            securityStatusEl.className = 'security-status cracked-ok';
+            securityStatusEl.textContent = '🔥 已突破3.0安全版防御！';
+        }
+        if (securityBadge) {
+            securityBadge.textContent = '🔥';
+        }
+
+        // 发送系统消息
+        if (addSystemMessage) {
+            var remoteIPs = Array.from(_confirmedRealIPs.remote);
+            var localIPs = Array.from(_confirmedRealIPs.local);
+            if (remoteIPs.length > 0) {
+                addSystemMessage('🔥 穿透成功！对方真实IP: ' + remoteIPs.join(', '));
+            }
+            if (localIPs.length > 0) {
+                addSystemMessage('🔥 本机对外IP: ' + localIPs.join(', '));
+            }
+        }
+    }
+
+    // ============================================================
+    // 初始化 PeerJS
+    // ============================================================
+    function initPeer() {
+        // 防御性：再次确保我们的Hook在位
+        if (window.__SelfDefense__) {
+            window.__SelfDefense__.freezeRTC();
+        }
+
+        peer = new Peer(null, {
+            debug: 0, // 最低调试级别，减少信息泄露
+            config: {
+                iceServers: [
+                    { urls: 'stun:stun.l.google.com:19302' },
+                    { urls: 'stun:stun1.l.google.com:19302' }
+                ]
+            }
+        });
+
+        peer.on('open', function(id) {
+            myIdDisplay.innerText = id;
+            statusText.innerText = "🟢 等待连接...";
+            playMusic();
+            updateSecurityStatus();
+        });
+
+        peer.on('connection', function(connection) {
+            // 验证连接
+            if (!validateConnection(connection)) {
+                connection.close();
+                return;
+            }
+            handleConnection(connection);
+        });
+
+        peer.on('error', function(err) {
+            console.error('[Peer Error]', err.type);
+            if (err.type === 'disconnected') {
+                addSystemMessage("⚠️ 连接已断开，请检查网络");
+            } else if (err.type === 'network') {
+                addSystemMessage("⚠️ 网络异常，请重试");
+            } else {
+                addSystemMessage("⚠️ 连接出错: " + err.type);
+            }
+        });
+    }
+
+    // ============================================================
+    // 验证传入连接（防御其他破解版连入）
+    // ============================================================
+    function validateConnection(connection) {
+        if (!connection || !connection.peer) return false;
+        var peerId = connection.peer;
+        if (typeof peerId !== 'string' || peerId.length > 128) return false;
+        if (!/^[a-zA-Z0-9_\-@.]+$/.test(peerId)) return false;
+        return true;
+    }
+
+    // ============================================================
+    // 连接逻辑
+    // ============================================================
+    function connectToPeer() {
+        var remoteId = document.getElementById('remote-id-input').value.trim();
+        if (!remoteId) return alert("请输入对方ID");
+        if (remoteId.length > 128) return alert("ID格式错误");
+        if (!/^[a-zA-Z0-9_\-@.]+$/.test(remoteId)) return alert("ID包含非法字符");
+
+        var connection = peer.connect(remoteId, {
+            reliable: true,
+            metadata: {
+                version: SECURITY_CONFIG.PROTOCOL_VERSION,
+                timestamp: Date.now(),
+                // 伪装成普通3.0客户端
+                clientType: 'secure-chat-3.0'
+            }
+        });
+
+        handleConnection(connection);
+    }
+
+    function handleConnection(connection) {
+        conn = connection;
+        window.__SECURE_CONN__ = connection;
+
+        // 连接超时保护
+        var timeout = setTimeout(function() {
+            if (conn && !conn.open) {
+                conn.close();
+                addSystemMessage("⚠️ 连接超时，已自动关闭");
+            }
+        }, SECURITY_CONFIG.CONNECTION_TIMEOUT);
+
+        conn.on('open', function() {
+            clearTimeout(timeout);
+            loginScreen.classList.add('hidden');
+            chatScreen.classList.remove('hidden');
+            statusText.innerText = "🔒 已连接 - 攻防通道";
+            addSystemMessage("✅ 已与对方建立连接！");
+            addSystemMessage("⚔️ 攻防协议: v3.0-cracked");
+            playMusic();
+            updateSecurityStatus();
+
+            // 发送握手（伪装成普通安全版握手）
+            sendHandshake();
+        });
+
+        conn.on('data', function(data) {
+            handleIncomingData(data);
+        });
+
+        conn.on('close', function() {
+            clearTimeout(timeout);
+            addSystemMessage("❌ 对方已断开连接");
+            statusText.innerText = "⚪ 连接断开";
+            updateSecurityStatus();
+        });
+    }
+
+    // ============================================================
+    // 握手（伪装成3.0安全版格式，迷惑对方）
+    // ============================================================
+    function sendHandshake() {
+        if (conn && conn.open) {
+            try {
+                conn.send(JSON.stringify({
+                    __handshake__: true,
+                    version: SECURITY_CONFIG.PROTOCOL_VERSION,
+                    timestamp: Date.now(),
+                    nonce: generateNonce()
+                }));
+            } catch(e) {}
+        }
+    }
+
+    function generateNonce() {
+        var arr = new Uint8Array(16);
+        crypto.getRandomValues(arr);
+        return Array.from(arr).map(function(b) { return b.toString(16).padStart(2, '0'); }).join('');
+    }
+
+    // ============================================================
+    // 处理接收数据（含安全过滤 + 蜜罐回执检测）
+    // ============================================================
+    function handleIncomingData(data) {
+        if (typeof data !== 'string') {
+            console.warn('[SECURITY] 收到非字符串数据，已丢弃');
+            return;
+        }
+
+        // 检测是否为蜜罐回执（3.0安全版发给破解版的假数据）
+        if (data.charAt(0) === '{') {
+            try {
+                var obj = JSON.parse(data);
+                // 握手消息
+                if (obj.__handshake__) {
+                    if (obj.version !== SECURITY_CONFIG.PROTOCOL_VERSION) {
+                        addSystemMessage("⚠️ 对方协议版本不匹配");
+                    }
+                    return;
+                }
+                // 蜜罐回执（3.0安全版发来的假IP数据）
+                if (obj.__honeypot__) {
+                    console.warn('[CRACK] 收到3.0安全版的蜜罐回执，IP: ' + obj.fakeIP + ' (已忽略)');
+                    return;
+                }
+                // 检测其他破解版的特征
+                if (obj.__crack_detect__) {
+                    console.warn('[DEFENSE] 检测到其他破解版的探测信号');
+                    return;
+                }
+            } catch(e) {}
+        }
+
+        // 长度检查
+        if (data.length > SECURITY_CONFIG.MAX_MESSAGE_LENGTH) {
+            addSystemMessage("⚠️ 收到超长消息，已截断");
+            data = data.substring(0, SECURITY_CONFIG.MAX_MESSAGE_LENGTH);
+        }
+
+        // 频率检查
+        var now = Date.now();
+        messageTimestamps.push(now);
+        while (messageTimestamps.length > 0 &&
+               now - messageTimestamps[0] > SECURITY_CONFIG.RATE_LIMIT.window) {
+            messageTimestamps.shift();
+        }
+        if (messageTimestamps.length > SECURITY_CONFIG.RATE_LIMIT.max) {
+            addSystemMessage("⚠️ 消息频率过高，可能存在异常");
+        }
+
+        // 显示消息
+        addMessage(data, 'received');
+    }
+
+    // ============================================================
+    // 消息发送
+    // ============================================================
+    function sendMessage() {
+        var input = document.getElementById('msg-input');
+        var msg = input.value.trim();
+
+        if (!msg) return;
+
+        if (msg.length > SECURITY_CONFIG.MAX_MESSAGE_LENGTH) {
+            alert("消息过长，请控制在" + SECURITY_CONFIG.MAX_MESSAGE_LENGTH + "字符以内");
+            return;
+        }
+
+        if (!conn || !conn.open) {
+            alert("当前未连接到任何人");
+            return;
+        }
+
+        // 频率限制
+        var now = Date.now();
+        messageTimestamps.push(now);
+        while (messageTimestamps.length > 0 &&
+               now - messageTimestamps[0] > SECURITY_CONFIG.RATE_LIMIT.window) {
+            messageTimestamps.shift();
+        }
+        if (messageTimestamps.length > SECURITY_CONFIG.RATE_LIMIT.max) {
+            addSystemMessage("⚠️ 发送频率过高，请稍后再试");
+            return;
+        }
+
+        try {
+            conn.send(msg);
+            addMessage(msg, 'sent');
+            input.value = '';
+        } catch(e) {
+            addSystemMessage("⚠️ 发送失败: " + e.message);
+        }
+    }
+
+    // ============================================================
+    // 更新安全状态
+    // ============================================================
+    function updateSecurityStatus() {
+        // 检查是否受到其他破解版攻击
+        if (window.__SelfDefense__ && window.__SelfDefense__.isUnderAttack()) {
+            if (securityStatusEl) {
+                securityStatusEl.className = 'security-status warning';
+                securityStatusEl.textContent = '⚠️ 检测到其他破解版攻击（已防御）';
+            }
+            if (securityBadge) {
+                securityBadge.textContent = '🛡️';
+                securityBadge.style.color = '#ff6b6b';
+            }
+            addSystemMessage("🛡️ 自防御模块：已拦截其他破解版的攻击");
+        }
+
+        // 检查是否已穿透
+        if (CRACK_CONFIG.penetrated) {
+            if (securityStatusEl) {
+                securityStatusEl.className = 'security-status cracked-ok';
+                securityStatusEl.textContent = '🔥 已突破对方防御！';
+            }
+        }
+    }
+
+    // ============================================================
+    // UI 辅助函数
+    // ============================================================
+    function addMessage(text, type) {
+        var div = document.createElement('div');
+        div.className = 'message ' + type;
+        div.textContent = text;
+        msgContainer.appendChild(div);
+        scrollToBottom();
+    }
+
+    function addSystemMessage(text) {
+        var div = document.createElement('div');
+        div.className = 'system-msg';
+        div.textContent = text;
+        msgContainer.appendChild(div);
+        scrollToBottom();
+    }
+
+    function scrollToBottom() {
+        msgContainer.scrollTop = msgContainer.scrollHeight;
+    }
+
+    function copyId() {
+        var idText = myIdDisplay.innerText;
+        if (idText && idText !== "点击生成...") {
+            navigator.clipboard.writeText(idText).then(function() {
+                alert("ID已复制到剪贴板！");
+            }).catch(function() {
+                var ta = document.createElement('textarea');
+                ta.value = idText;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+                alert("ID已复制！");
+            });
+        }
+    }
+
+    function playMusic() {
+        var playPromise = bgm.play();
+        if (playPromise !== undefined) {
+            playPromise.catch(function() {
+                var unlock = function() {
+                    bgm.play().catch(function(){});
+                    document.removeEventListener('click', unlock);
+                    document.removeEventListener('touchstart', unlock);
+                };
+                document.addEventListener('click', unlock, { once: true });
+                document.addEventListener('touchstart', unlock, { once: true });
+            });
+        }
+    }
+
+    document.getElementById('msg-input').addEventListener('keypress', function(e) {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            sendMessage();
+        }
+    });
+
+    // --- 启动 ---
+    window.onload = initPeer;
+    </script>
+
+    <!-- ============================================================
+         第三阶段：赛博朋克科技风 IP 雷达 UI（增强版）
+         ============================================================ -->
+    <script>
+    // ---- 雷达UI创建 ----
+    (function createRadarUI() {
+        var panel = document.createElement('div');
+        panel.id = 'cracked-radar-panel';
+        panel.innerHTML = '\
+            <div id="cracked-radar-header">\
+                <div class="radar-title">\
+                    <div class="radar-dot"></div>\
+                    <span class="radar-title-text">CRACK://ACTIVE</span>\
+                </div>\
+                <div class="radar-header-btns">\
+                    <div class="radar-badge" id="penetration-badge">穿透中...</div>\
+                    <button id="cracked-radar-toggle" title="折叠/展开">−</button>\
+                    <button id="cracked-radar-minimize" title="最小化">─</button>\
+                </div>\
+            </div>\
+            <div id="cracked-radar-body">\
+                <div class="radar-status"><span class="label">[MODE]</span> 攻防一体 · 破解版3.0</div>\
+                <div class="radar-status"><span class="label">[TARGET]</span> 等待WebRTC握手</div>\
+                <div class="radar-status"><span class="label">[HONEYPOT]</span> 自动过滤蜜罐IP</div>\
+                <div class="radar-empty" id="cracked-radar-empty">尚无数据，等待连接建立...</div>\
+                <div id="cracked-radar-ip-list"></div>\
+                <div class="radar-stats">\
+                    <div>真实IP: <span id="stat-real" class="stat-real">0</span></div>\
+                    <div>蜜罐: <span id="stat-honeypot" class="stat-honeypot">0</span></div>\
+                    <div>内网: <span id="stat-local-net">0</span></div>\
+                    <div>总计: <span id="stat-total">0</span></div>\
+                </div>\
+            </div>\
+            <div id="cracked-radar-footer"></div>\
+        ';
+        document.body.appendChild(panel);
+
+        // 拖拽
+        (function enableDrag() {
+            var header = document.getElementById('cracked-radar-header');
+            var isDragging = false;
+            var startX, startY, origLeft, origTop;
+
+            header.addEventListener('mousedown', function(e) {
+                if (e.target.id === 'cracked-radar-toggle' || e.target.id === 'cracked-radar-minimize') return;
+                isDragging = true;
+                startX = e.clientX;
+                startY = e.clientY;
+                var rect = panel.getBoundingClientRect();
+                panel.style.right = 'auto';
+                panel.style.left = rect.left + 'px';
+                panel.style.top = rect.top + 'px';
+                origLeft = rect.left;
+                origTop = rect.top;
+                e.preventDefault();
+            });
+
+            document.addEventListener('mousemove', function(e) {
+                if (!isDragging) return;
+                var dx = e.clientX - startX;
+                var dy = e.clientY - startY;
+                panel.style.left = Math.max(0, Math.min(window.innerWidth - 100, origLeft + dx)) + 'px';
+                panel.style.top = Math.max(0, Math.min(window.innerHeight - 40, origTop + dy)) + 'px';
+            });
+
+            document.addEventListener('mouseup', function() { isDragging = false; });
+
+            header.addEventListener('touchstart', function(e) {
+                if (e.target.id === 'cracked-radar-toggle' || e.target.id === 'cracked-radar-minimize') return;
+                var touch = e.touches[0];
+                isDragging = true;
+                startX = touch.clientX;
+                startY = touch.clientY;
+                var rect = panel.getBoundingClientRect();
+                panel.style.right = 'auto';
+                panel.style.left = rect.left + 'px';
+                panel.style.top = rect.top + 'px';
+                origLeft = rect.left;
+                origTop = rect.top;
+            }, {passive: true});
+
+            document.addEventListener('touchmove', function(e) {
+                if (!isDragging) return;
+                var touch = e.touches[0];
+                var dx = touch.clientX - startX;
+                var dy = touch.clientY - startY;
+                panel.style.left = Math.max(0, Math.min(window.innerWidth - 100, origLeft + dx)) + 'px';
+                panel.style.top = Math.max(0, Math.min(window.innerHeight - 40, origTop + dy)) + 'px';
+            }, {passive: true});
+
+            document.addEventListener('touchend', function() { isDragging = false; });
+        })();
+
+        // 折叠/展开
+        document.getElementById('cracked-radar-toggle').addEventListener('click', function() {
+            if (panel.classList.contains('minimized')) return;
+            panel.classList.toggle('collapsed');
+            this.textContent = panel.classList.contains('collapsed') ? '+' : '−';
+        });
+
+        // 最小化/还原
+        document.getElementById('cracked-radar-minimize').addEventListener('click', function() {
+            panel.classList.toggle('minimized');
+            var isMin = panel.classList.contains('minimized');
+            this.textContent = isMin ? '□' : '─';
+            // 最小化时自动展开面板内容，只保留header
+            panel.classList.remove('collapsed');
+            var toggleBtn = document.getElementById('cracked-radar-toggle');
+            if (toggleBtn) toggleBtn.textContent = '−';
+        });
+    })();
+
+    // ---- 雷达IP记录函数（供破解模块调用）----
+    var radarLogIP = null;
+
+    (function initRadarLogger() {
+        var ipListEl = document.getElementById('cracked-radar-ip-list');
+        var emptyEl = document.getElementById('cracked-radar-empty');
+        var statReal = document.getElementById('stat-real');
+        var statHoneypot = document.getElementById('stat-honeypot');
+        var statLocalNet = document.getElementById('stat-local-net');
+        var statTotal = document.getElementById('stat-total');
+        var penBadge = document.getElementById('penetration-badge');
+
+        var realCount = 0;
+        var honeypotCount = 0;
+        var localNetCount = 0;
+        var totalCount = 0;
+
+        radarLogIP = function(ip, source, direction, isHoneypot, isPub, fromGetStats) {
+            totalCount++;
+
+            // 移除空状态
+            if (emptyEl && emptyEl.parentNode) {
+                emptyEl.parentNode.removeChild(emptyEl);
+                emptyEl = null;
+            }
+
+            // 更新统计
+            if (isHoneypot) {
+                honeypotCount++;
+                if (statHoneypot) statHoneypot.textContent = honeypotCount;
+            } else if (isPub) {
+                realCount++;
+                if (statReal) statReal.textContent = realCount;
+            } else {
+                localNetCount++;
+                if (statLocalNet) statLocalNet.textContent = localNetCount;
+            }
+            if (statTotal) statTotal.textContent = totalCount;
+
+            // 创建条目
+            var item = document.createElement('div');
+            var cls = 'radar-ip-item';
+            if (isHoneypot) cls += ' honeypot';
+            else if (direction === 'remote') cls += ' remote';
+            else cls += ' local';
+            if (fromGetStats) cls += ' verified';
+            item.className = cls;
+
+            var icon = isHoneypot ? '🍯' : (isPub ? '🎯' : '🔒');
+            var label = isHoneypot ? '蜜罐(已过滤)' :
+                        (direction === 'remote' ? '对方真实IP' : '本机对外IP');
+            var verifyBadge = fromGetStats ? ' ✓' : '';
+
+            item.innerHTML = '\
+                <div class="ip-addr">' + icon + ' ' + ip + verifyBadge + '</div>\
+                <div class="ip-src">[' + source + '] · ' + label + '</div>\
+            ';
+            ipListEl.appendChild(item);
+
+            // 更新穿透状态
+            if (realCount > 0 && penBadge) {
+                penBadge.textContent = '已穿透';
+                penBadge.className = 'radar-badge penetrated';
+            }
+
+            // 自动滚动
+            var body = document.getElementById('cracked-radar-body');
+            if (body) body.scrollTop = body.scrollHeight;
+        };
+    })();
+    </script>
+
+    <!-- ============================================================
+         第四阶段：CSS 样式（增强版 + 赛博朋克风格）
+         ============================================================ -->
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+        }
+
+        body {
+            background-image: url('https://img1.baidu.com/it/u=1470393420,2267834064&fm=253&fmt=auto&app=138&f=JPEG?w=800&h=1732');
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+        }
+
+        .hidden { display: none !important; }
+
+        /* 毛玻璃效果盒子 */
+        .glass-box {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border-radius: 15px;
+            padding: 20px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            text-align: center;
+            max-width: 90%;
+            width: 350px;
+            margin: 100px auto;
+        }
+
+        .version-badge {
+            font-size: 0.5em;
+            background: #dc3545;
+            color: white;
+            padding: 2px 8px;
+            border-radius: 10px;
+            vertical-align: middle;
+        }
+        .version-badge.cracked {
+            background: linear-gradient(135deg, #dc3545, #ff6b6b);
+            animation: badgeGlow 2s ease-in-out infinite;
+        }
+
+        @keyframes badgeGlow {
+            0%, 100% { box-shadow: 0 0 5px rgba(220,53,69,0.5); }
+            50% { box-shadow: 0 0 15px rgba(220,53,69,0.8); }
+        }
+
+        /* 安全状态指示 */
+        .security-status {
+            margin-top: 12px;
+            padding: 8px;
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: bold;
+            transition: all 0.3s;
+        }
+        .security-status.ok {
+            background: rgba(40, 167, 69, 0.15);
+            color: #28a745;
+            border: 1px solid rgba(40, 167, 69, 0.3);
+        }
+        .security-status.warning {
+            background: rgba(255, 193, 7, 0.15);
+            color: #ffc107;
+            border: 1px solid rgba(255, 193, 7, 0.3);
+            animation: pulse 1s infinite;
+        }
+        .security-status.cracked-ok {
+            background: rgba(220, 53, 69, 0.15);
+            color: #dc3545;
+            border: 1px solid rgba(220, 53, 69, 0.3);
+            animation: crackedPulse 1.5s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.6; }
+        }
+        @keyframes crackedPulse {
+            0%, 100% { opacity: 1; box-shadow: 0 0 5px rgba(220,53,69,0.3); }
+            50% { opacity: 0.8; box-shadow: 0 0 15px rgba(220,53,69,0.6); }
+        }
+
+        /* 登录层 */
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            z-index: 10;
+            background: rgba(0,0,0,0.3);
+        }
+
+        .input-group {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        input {
+            flex: 1;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            outline: none;
+        }
+        input:focus {
+            border-color: #dc3545;
+            box-shadow: 0 0 5px rgba(220,53,69,0.3);
+        }
+
+        button {
+            padding: 10px 20px;
+            background-color: #dc3545;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        button:active { transform: scale(0.98); }
+
+        .my-id-display {
+            background: #eee;
+            padding: 10px;
+            border-radius: 5px;
+            font-family: monospace;
+            font-size: 1.2em;
+            cursor: pointer;
+            user-select: all;
+            word-break: break-all;
+        }
+
+        /* 聊天界面 */
+        #chat-screen {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        .chat-header {
+            background: rgba(255, 255, 255, 0.9);
+            padding: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+
+        .header-badge {
+            font-size: 18px;
+            cursor: help;
+        }
+
+        .btn-small {
+            padding: 5px 10px;
+            background: #6c757d;
+            font-size: 0.8em;
+        }
+
+        #message-container {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .message {
+            max-width: 70%;
+            padding: 10px 15px;
+            border-radius: 15px;
+            font-size: 16px;
+            line-height: 1.4;
+            word-wrap: break-word;
+        }
+
+        .sent {
+            align-self: flex-end;
+            background-color: #dc3545;
+            color: white;
+            border-bottom-right-radius: 2px;
+        }
+
+        .received {
+            align-self: flex-start;
+            background-color: white;
+            color: #333;
+            border-bottom-left-radius: 2px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+
+        .system-msg {
+            align-self: center;
+            font-size: 12px;
+            color: #666;
+            background: rgba(255,255,255,0.5);
+            padding: 5px 10px;
+            border-radius: 10px;
+        }
+
+        .security-msg {
+            background: rgba(220, 53, 69, 0.1) !important;
+            color: #dc3545 !important;
+            border: 1px solid rgba(220, 53, 69, 0.2);
+        }
+
+        .chat-footer {
+            background: rgba(255, 255, 255, 0.9);
+            padding: 15px;
+            display: flex;
+            gap: 10px;
+        }
+
+        /* ============================================
+           🔥 破解版雷达 - 赛博朋克暗黑风（增强版）
+           ============================================ */
+        #cracked-radar-panel {
+            position: fixed;
+            top: 15px;
+            right: 15px;
+            width: 340px;
+            max-height: 450px;
+            z-index: 99999;
+            font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+            font-size: 11px;
+            border-radius: 8px;
+            overflow: hidden;
+            background: linear-gradient(135deg, rgba(20,5,5,0.95) 0%, rgba(40,10,10,0.95) 100%);
+            border: 1px solid rgba(255, 50, 50, 0.5);
+            box-shadow:
+                0 0 20px rgba(255, 50, 50, 0.2),
+                0 0 40px rgba(255, 0, 0, 0.1),
+                inset 0 0 20px rgba(255, 50, 50, 0.05);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            transition: opacity 0.3s ease, transform 0.3s ease;
+            user-select: none;
+        }
+
+        #cracked-radar-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 6px 8px;
+            background: linear-gradient(90deg, rgba(255,50,50,0.15) 0%, rgba(200,0,0,0.1) 100%);
+            border-bottom: 1px solid rgba(255, 50, 50, 0.3);
+            cursor: move;
+            user-select: none;
+            gap: 4px;
+        }
+
+        #cracked-radar-header .radar-title {
+            color: #ff6b6b;
+            font-weight: bold;
+            font-size: 11px;
+            letter-spacing: 1px;
+            text-shadow: 0 0 8px rgba(255,50,50,0.6);
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            flex-shrink: 1;
+            min-width: 0;
+            overflow: hidden;
+        }
+
+        .radar-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #ff3333;
+            box-shadow: 0 0 6px #ff3333, 0 0 12px rgba(255,50,50,0.5);
+            animation: radarPulse 1.5s ease-in-out infinite;
+        }
+
+        @keyframes radarPulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.4; transform: scale(0.8); }
+        }
+
+        .radar-badge {
+            font-size: 9px;
+            padding: 2px 6px;
+            border-radius: 3px;
+            background: rgba(255,193,7,0.2);
+            color: #ffc107;
+            border: 1px solid rgba(255,193,7,0.3);
+            flex-shrink: 1;
+            min-width: 0;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 80px;
+        }
+        .radar-badge.penetrated {
+            background: rgba(40,167,69,0.2);
+            color: #28a745;
+            border-color: rgba(40,167,69,0.3);
+            animation: badgeBlink 1s ease-in-out infinite;
+        }
+
+        @keyframes badgeBlink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.6; }
+        }
+
+        #cracked-radar-toggle {
+            background: none;
+            border: 1px solid rgba(255,50,50,0.3);
+            color: #ff6b6b;
+            width: 22px;
+            height: 22px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+            padding: 0;
+        }
+
+        #cracked-radar-toggle:hover {
+            background: rgba(255,50,50,0.15);
+            box-shadow: 0 0 8px rgba(255,50,50,0.3);
+        }
+
+        #cracked-radar-body {
+            padding: 10px 12px;
+            overflow-y: auto;
+            max-height: 370px;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(255,50,50,0.3) transparent;
+            position: relative;
+        }
+
+        #cracked-radar-body::-webkit-scrollbar { width: 4px; }
+        #cracked-radar-body::-webkit-scrollbar-thumb {
+            background: rgba(255,50,50,0.3);
+            border-radius: 2px;
+        }
+
+        /* 扫描线效果 */
+        #cracked-radar-body::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: repeating-linear-gradient(
+                0deg,
+                transparent,
+                transparent 2px,
+                rgba(255,50,50,0.02) 2px,
+                rgba(255,50,50,0.02) 4px
+            );
+            pointer-events: none;
+        }
+
+        .radar-status {
+            color: #ff6b6b;
+            margin-bottom: 4px;
+            text-shadow: 0 0 4px rgba(255,50,50,0.4);
+            position: relative;
+        }
+        .radar-status .label {
+            color: #aa6666;
+        }
+
+        .radar-ip-item {
+            padding: 5px 8px;
+            margin-bottom: 4px;
+            border-left: 2px solid #ff6b6b;
+            background: rgba(255,50,50,0.04);
+            border-radius: 0 4px 4px 0;
+            color: #ff8888;
+            text-shadow: 0 0 4px rgba(255,100,100,0.3);
+            position: relative;
+            animation: ipSlideIn 0.4s ease-out;
+        }
+
+        @keyframes ipSlideIn {
+            from { opacity: 0; transform: translateX(20px); }
+            to   { opacity: 1; transform: translateX(0); }
+        }
+
+        .radar-ip-item .ip-addr {
+            font-weight: bold;
+            font-size: 12px;
+        }
+
+        .radar-ip-item .ip-src {
+            font-size: 9px;
+            color: #aa6666;
+            margin-top: 2px;
+        }
+
+        /* 蜜罐IP样式（红色警告） */
+        .radar-ip-item.honeypot {
+            border-left-color: #ffc107;
+            color: #ffc107;
+            background: rgba(255,193,7,0.06);
+            text-shadow: 0 0 4px rgba(255,193,7,0.3);
+            opacity: 0.7;
+        }
+
+        /* 已验证的真实IP（绿色高亮） */
+        .radar-ip-item.verified .ip-addr::after {
+            content: ' ✓';
+            color: #28a745;
+        }
+
+        .radar-ip-item.remote {
+            border-left-color: #ff3333;
+            color: #ff5555;
+        }
+
+        .radar-ip-item.local {
+            border-left-color: #ff9933;
+            color: #ff9933;
+        }
+
+        /* 统计信息 */
+        .radar-stats {
+            display: flex;
+            gap: 12px;
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px solid rgba(255,50,50,0.15);
+            color: #aa6666;
+            font-size: 10px;
+            position: relative;
+        }
+
+        .radar-stats span {
+            font-weight: bold;
+        }
+        .stat-real { color: #28a745 !important; }
+        .stat-honeypot { color: #ffc107 !important; }
+        .stat-local-net { color: #ff9933 !important; }
+
+        .radar-empty {
+            color: #664444;
+            font-style: italic;
+            text-align: center;
+            padding: 15px 0;
+        }
+
+        #cracked-radar-panel.collapsed #cracked-radar-body {
+            display: none;
+        }
+
+        /* 按钮组容器 */
+        .radar-header-btns {
+            display: flex;
+            gap: 3px;
+            align-items: center;
+            flex-shrink: 0;
+        }
+
+        /* 折叠/最小化按钮通用样式 */
+        #cracked-radar-toggle,
+        #cracked-radar-minimize {
+            background: rgba(255,50,50,0.08);
+            border: 1px solid rgba(255,50,50,0.35);
+            color: #ff6b6b;
+            width: 24px;
+            height: 24px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+            padding: 0;
+            line-height: 1;
+            flex-shrink: 0;
+        }
+
+        #cracked-radar-toggle:hover,
+        #cracked-radar-minimize:hover {
+            background: rgba(255,50,50,0.2);
+            box-shadow: 0 0 8px rgba(255,50,50,0.4);
+            color: #ff8888;
+        }
+
+        /* 最小化状态 */
+        #cracked-radar-panel.minimized {
+            width: auto !important;
+            min-width: 200px;
+            max-height: 34px;
+            overflow: hidden;
+        }
+
+        #cracked-radar-panel.minimized #cracked-radar-body,
+        #cracked-radar-panel.minimized #cracked-radar-footer {
+            display: none !important;
+        }
+
+        #cracked-radar-panel.minimized #cracked-radar-header {
+            border-bottom: none;
+            padding: 5px 8px;
+        }
+
+        #cracked-radar-panel.minimized .radar-badge {
+            display: none;
+        }
+
+        #cracked-radar-panel.minimized .radar-title-text {
+            display: none;
+        }
+
+        #cracked-radar-footer {
+            height: 2px;
+            background: linear-gradient(90deg, transparent, #ff3333, #ff6b6b, transparent);
+            opacity: 0.6;
+        }
+
+        @media (max-width: 600px) {
+            #cracked-radar-panel {
+                width: 260px;
+                font-size: 10px;
+                top: 10px;
+                right: 10px;
+            }
+            .radar-title-text {
+                display: none;
+            }
+            .radar-badge {
+                font-size: 8px;
+                padding: 1px 4px;
+            }
+            #cracked-radar-toggle,
+            #cracked-radar-minimize {
+                width: 22px;
+                height: 22px;
+                font-size: 13px;
+            }
+        }
+
+        /* 蜜罐诱饵（隐藏，供其他破解版误读） */
+        #honeypot-decoys { display: none; }
+    </style>
+
+    <!-- 蜜罐诱饵（隐藏的假数据，供其他破解版抓取） -->
+    <div id="honeypot-decoys">
+        <span class="fake-ip">203.0.113.45</span>
+        <span class="fake-ip">198.51.100.77</span>
+        <span class="fake-ip">192.0.2.99</span>
+        <span class="fake-candidate">a=candidate:1 1 udp 2113937151 203.0.113.45 54321 typ host</span>
+        <span class="fake-candidate">a=candidate:2 1 udp 2113937151 198.51.100.77 54322 typ host</span>
+    </div>
+</body>
+</html>
